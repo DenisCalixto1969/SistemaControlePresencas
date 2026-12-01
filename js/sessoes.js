@@ -1025,29 +1025,52 @@ async function carregarSessoes() {
     try {
         
     const sessoes = await listarRegistros("sessoes");
-const presencas = await listarRegistros("presencas");
 
-sessoesCarregadas = sessoes.map((sessao) => {
-    const presencasDaSessao = presencas.filter(
-        (presenca) => presenca.sessaoId === sessao.id
+// Buscar os totais gerais pelo Supabase
+const { data: resumos, error } =
+    await clienteSupabase.rpc(
+        "resumo_presencas_sessoes"
     );
 
-    const totalMembros = presencasDaSessao.length;
+if (error) {
+    throw new Error(
+        "Não foi possível carregar os resumos: " +
+        error.message
+    );
+}
 
-    const totalPresentes = presencasDaSessao.filter(
-        (presenca) => presenca.presente === true
-    ).length;
+// Organizar os resumos por sessão
+const mapaResumos = new Map(
+    (resumos || []).map((resumo) => [
+        String(resumo.sessao_id),
+        {
+            totalMembros: Number(resumo.total_membros),
+            totalPresentes: Number(resumo.total_presentes)
+        }
+    ])
+);
 
-    const percentualPresenca = totalMembros > 0
-        ? Math.round(
-            (totalPresentes / totalMembros) * 100
-        )
-        : 0;
+sessoesCarregadas = sessoes.map((sessao) => {
+
+    const resumo = mapaResumos.get(
+        String(sessao.id)
+    ) || {
+        totalMembros: 0,
+        totalPresentes: 0
+    };
+
+    const percentualPresenca =
+        resumo.totalMembros > 0
+            ? Math.round(
+                (resumo.totalPresentes /
+                 resumo.totalMembros) * 100
+            )
+            : 0;
 
     return {
         ...sessao,
-        totalMembros,
-        totalPresentes,
+        totalMembros: resumo.totalMembros,
+        totalPresentes: resumo.totalPresentes,
         percentualPresenca
     };
 });
